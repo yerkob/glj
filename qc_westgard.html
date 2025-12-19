@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QC Master Pro - Westgard 6-Reglas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .chart-container { position: relative; height: 400px; width: 100%; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+
+    <header class="bg-indigo-900 text-white p-6 shadow-xl border-b-4 border-indigo-500">
+        <div class="container mx-auto flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-extrabold tracking-tight flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                    </svg>
+                    QC MASTER PRO
+                </h1>
+                <p class="text-indigo-300 text-xs font-medium uppercase tracking-widest">Analizador Levey-Jennings & Westgard</p>
+            </div>
+            <div id="dateDisplay" class="hidden md:block text-right">
+                <p class="text-xs text-indigo-400 uppercase font-bold">Fecha de Reporte</p>
+                <p id="currentDate" class="text-sm font-semibold"></p>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto p-4 lg:p-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <div class="lg:col-span-4 space-y-6">
+                
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <h2 class="text-slate-800 font-bold mb-4 flex items-center gap-2">
+                        📥 Ingreso de Datos
+                    </h2>
+                    
+                    <textarea id="dataInput" rows="4" class="w-full p-4 border border-slate-200 rounded-xl text-sm mb-4 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all" placeholder="Ej: 10.2, 9.8, 10.5, 12.1..."></textarea>
+                    
+                    <div class="flex gap-2 mb-4">
+                        <button onclick="processData()" class="flex-1 bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-all">Analizar</button>
+                        <button onclick="generateDemoData()" class="px-4 bg-slate-100 text-slate-600 rounded-xl hover:bg-slate-200 transition-all font-medium text-sm">Demo</button>
+                    </div>
+
+                    <div class="p-4 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50 text-center">
+                        <label class="block text-[10px] font-black text-slate-400 uppercase tracking-tighter mb-2 italic">Importar archivo CSV / Excel</label>
+                        <input type="file" id="csvFile" accept=".csv" class="block w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-indigo-100 file:text-indigo-700 hover:file:bg-indigo-200 cursor-pointer"/>
+                    </div>
+                </div>
+
+                <div id="statsPanel" class="hidden grid grid-cols-2 gap-4">
+                    <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-indigo-500">
+                        <p class="text-[10px] text-slate-400 font-bold uppercase">Media (x)</p>
+                        <p id="statMean" class="text-2xl font-black text-slate-800">-</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-500">
+                        <p class="text-[10px] text-slate-400 font-bold uppercase">SD (s)</p>
+                        <p id="statSD" class="text-2xl font-black text-slate-800">-</p>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900 text-slate-300 p-6 rounded-2xl shadow-xl border-t-4 border-indigo-500">
+                    <h3 class="text-white font-bold mb-4 text-sm flex items-center gap-2">
+                        <span class="w-2 h-2 bg-indigo-500 rounded-full animate-pulse"></span>
+                        Guía Técnica de Reglas
+                    </h3>
+                    <div class="space-y-4 text-[11px] leading-relaxed">
+                        <div class="group"><b class="text-amber-400 block mb-1">1:2s (Advertencia)</b> <p>Un punto fuera de ±2s. Dispara la revisión de las demás reglas.</p></div>
+                        <div class="group"><b class="text-red-400 block mb-1">1:3s (Error Aleatorio)</b> <p>Un punto fuera de ±3s. Rechazo inmediato de la corrida.</p></div>
+                        <div class="group"><b class="text-red-400 block mb-1">2:2s (Error Sistémico)</b> <p>Dos puntos seguidos fuera de la misma ±2s.</p></div>
+                        <div class="group"><b class="text-orange-400 block mb-1">R:4s (Error Aleatorio)</b> <p>Diferencia de 4s entre dos puntos consecutivos (ej: +2s y -2s).</p></div>
+                        <div class="group"><b class="text-red-400 block mb-1">4:1s (Error Sistémico)</b> <p>Cuatro puntos consecutivos fuera de ±1s del mismo lado.</p></div>
+                        <div class="group"><b class="text-red-400 block mb-1">10:x (Error Sistémico)</b> <p>Diez puntos seguidos del mismo lado de la media.</p></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-8 space-y-6">
+                
+                <div id="captureArea" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="font-extrabold text-slate-800 text-xl tracking-tight">Gráfico Levey-Jennings</h2>
+                        <button onclick="exportPDF()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor font-bold"><path d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                            Exportar PDF
+                        </button>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="ljChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="p-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
+                        <h3 class="font-bold text-slate-700">Análisis Detallado por Corrida</h3>
+                        <span id="violationCount" class="text-xs font-bold text-red-600"></span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 text-slate-400 uppercase text-[10px] font-black">
+                                <tr>
+                                    <th class="p-4">#</th>
+                                    <th class="p-4">Valor</th>
+                                    <th class="p-4">Z-Score</th>
+                                    <th class="p-4">Estado</th>
+                                    <th class="p-4">Regla Violada</th>
+                                </tr>
+                            </thead>
+                            <tbody id="resultsTable" class="divide-y divide-slate-100">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let myChart = null;
+        document.getElementById('currentDate').innerText = new Date().toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+        // --- IMPORTADOR CSV ---
+        document.getElementById('csvFile').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const content = e.target.result;
+                let cleanData = content.replace(/[\r\n;]+/g, ',').split(',')
+                    .map(v => v.trim()).filter(v => !isNaN(parseFloat(v)) && isFinite(v));
+                if (cleanData.length > 0) {
+                    document.getElementById('dataInput').value = cleanData.join(', ');
+                    processData();
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        function generateDemoData() {
+            const demo = [10.1, 9.9, 10.2, 10.0, 10.4, 11.2, 10.1, 12.5, 9.8, 9.6, 9.4, 9.2, 10.1, 10.2, 10.3, 10.2, 10.1, 10.0, 10.0, 10.0];
+            document.getElementById('dataInput').value = demo.join(', ');
+            processData();
+        }
+
+        function processData() {
+            const input = document.getElementById('dataInput').value;
+            const values = input.split(',').map(v => parseFloat(v.trim())).filter(v => !isNaN(v));
+            if (values.length < 2) return alert("Por favor, ingrese al menos 2 valores.");
+
+            const mean = values.reduce((a, b) => a + b) / values.length;
+            const sd = Math.sqrt(values.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / (values.length - 1));
+
+            updateStatsPanel(mean, sd);
+            const analysis = analyzeWestgard(values, mean, sd);
+            renderChart(values, mean, sd, analysis);
+            renderTable(analysis);
+        }
+
+        function updateStatsPanel(m, s) {
+            document.getElementById('statsPanel').classList.remove('hidden');
+            document.getElementById('statMean').innerText = m.toFixed(2);
+            document.getElementById('statSD').innerText = s.toFixed(3);
+        }
+
+        function analyzeWestgard(data, mean, sd) {
+            let violations = 0;
+            const results = data.map((val, i) => {
+                const z = (val - mean) / sd;
+                let rules = [];
+                let status = 'OK';
+
+                if (Math.abs(z) > 3) { rules.push('1:3s'); status = 'RECHAZO'; }
+                if (status === 'OK' && Math.abs(z) > 2) { rules.push('1:2s'); status = 'AVISO'; }
+
+                if (i > 0) {
+                    const prevZ = (data[i-1] - mean) / sd;
+                    if (Math.abs(z) > 2 && Math.abs(prevZ) > 2 && Math.sign(z) === Math.sign(prevZ)) {
+                        rules.push('2:2s'); status = 'RECHAZO';
+                    }
+                    if (Math.abs(z - prevZ) >= 4) { rules.push('R:4s'); status = 'RECHAZO'; }
+                }
+
+                if (i >= 3) {
+                    const last4 = data.slice(i-3, i+1).map(v => (v - mean) / sd);
+                    if (last4.every(zVal => Math.abs(zVal) > 1 && Math.sign(zVal) === Math.sign(last4[0]))) {
+                        rules.push('4:1s'); status = 'RECHAZO';
+                    }
+                }
+
+                if (i >= 9) {
+                    const last10 = data.slice(i-9, i+1).map(v => (v - mean) / sd);
+                    if (last10.every(zVal => Math.sign(zVal) === Math.sign(last10[0]))) {
+                        rules.push('10:x'); status = 'RECHAZO';
+                    }
+                }
+
+                if (status === 'RECHAZO') violations++;
+                return { index: i + 1, value: val, z: z.toFixed(2), rules: rules.join(', '), status };
+            });
+            document.getElementById('violationCount').innerText = violations > 0 ? `${violations} Reglas de Rechazo detectadas` : 'Sin violaciones críticas';
+            return results;
+        }
+
+        function renderChart(data, mean, sd, analysis) {
+            const ctx = document.getElementById('ljChart').getContext('2d');
+            if (myChart) myChart.destroy();
+
+            const createLine = (label, val, color, dash) => ({
+                label, data: Array(data.length).fill(val), borderColor: color, borderDash: dash, 
+                borderWidth: 1.5, pointRadius: 0, fill: false
+            });
+
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.map((_, i) => i + 1),
+                    datasets: [
+                        {
+                            label: 'Valor Control',
+                            data: data,
+                            borderColor: '#4f46e5',
+                            pointBackgroundColor: analysis.map(a => a.status === 'RECHAZO' ? '#ef4444' : (a.status === 'AVISO' ? '#f59e0b' : '#4f46e5')),
+                            pointRadius: 6, borderWidth: 3, tension: 0.15, zIndex: 50
+                        },
+                        createLine('Media', mean, '#1e293b', []),
+                        createLine('+1s', mean+sd, '#cbd5e1', [5,5]),
+                        createLine('-1s', mean-sd, '#cbd5e1', [5,5]),
+                        createLine('+2s', mean+2*sd, '#f59e0b', [5,5]),
+                        createLine('-2s', mean-2*sd, '#f59e0b', [5,5]),
+                        createLine('+3s', mean+3*sd, '#ef4444', [2,2]),
+                        createLine('-3s', mean-3*sd, '#ef4444', [2,2])
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10, weight: 'bold' } } } },
+                    scales: {
+                        y: { 
+                            min: mean - (4 * sd), max: mean + (4 * sd),
+                            grid: { display: false },
+                            ticks: { font: { size: 10 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderTable(analysis) {
+            const tbody = document.getElementById('resultsTable');
+            tbody.innerHTML = analysis.map(a => `
+                <tr class="${a.status === 'RECHAZO' ? 'bg-red-50' : 'hover:bg-slate-50'} transition-all">
+                    <td class="p-4 font-bold text-slate-400">${a.index}</td>
+                    <td class="p-4 font-mono font-bold text-slate-700">${a.value}</td>
+                    <td class="p-4 text-xs font-medium text-slate-500">${a.z}</td>
+                    <td class="p-4">
+                        <span class="px-3 py-1 rounded-full text-[10px] font-black tracking-tighter ${
+                            a.status === 'OK' ? 'bg-emerald-100 text-emerald-700' : 
+                            (a.status === 'AVISO' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700')
+                        }">${a.status}</span>
+                    </td>
+                    <td class="p-4 text-xs font-bold ${a.status === 'RECHAZO' ? 'text-red-600' : 'text-amber-600'}">${a.rules}</td>
+                </tr>
+            `).join('');
+        }
+
+        async function exportPDF() {
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            const capture = await html2canvas(document.getElementById('captureArea'), { scale: 2 });
+
+            pdf.setFillColor(30, 41, 59);
+            pdf.rect(0, 0, 210, 40, 'F');
+            pdf.setTextColor(255, 255, 255);
+            pdf.setFontSize(22);
+            pdf.text("REPORTE DE CONTROL DE CALIDAD", 15, 20);
+            pdf.setFontSize(10);
+            pdf.text(`Generado: ${new Date().toLocaleString()}`, 15, 28);
+
+            pdf.addImage(capture.toDataURL('image/png'), 'PNG', 10, 50, 190, 100);
+            
+            pdf.setTextColor(30, 41, 59);
+            pdf.setFontSize(14);
+            pdf.text("Resumen Estadístico", 15, 165);
+            pdf.setFontSize(11);
+            pdf.text(`Media Calculada: ${document.getElementById('statMean').innerText}`, 20, 175);
+            pdf.text(`Desviación Estándar: ${document.getElementById('statSD').innerText}`, 20, 182);
+            
+            pdf.save(`QC_Report_${new Date().getTime()}.pdf`);
+        }
+    </script>
+</body>
+</html>
